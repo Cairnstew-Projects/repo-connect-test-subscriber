@@ -1,6 +1,7 @@
 # Minimal repo-connect test receiver for topic repo-connect.test.
 # Generated with `repo-connect render repo-connect.test`; edit freely.
 name: "repo-connect test receiver"
+run-name: "repo-connect.test ${{ github.event.client_payload.id }}"
 on:
   repository_dispatch:
     types:
