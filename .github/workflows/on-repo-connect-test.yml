@@ -1,0 +1,46 @@
+# Minimal repo-connect test receiver for topic repo-connect.test.
+# Generated with `repo-connect render repo-connect.test`; edit freely.
+name: "repo-connect test receiver"
+on:
+  repository_dispatch:
+    types:
+      - "repo-connect.test"
+permissions:
+  contents: read
+jobs:
+  handle:
+    runs-on: "ubuntu-latest"
+    steps:
+      - name: Log repo-connect event
+        env:
+          REPO_CONNECT_TOPIC: ${{ github.event.action }}
+          REPO_CONNECT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        run: |
+          echo "repo-connect topic: $REPO_CONNECT_TOPIC"
+          printf '%s\n' "$REPO_CONNECT_PAYLOAD"
+      - name: Verify envelope and publish step summary
+        env:
+          REPO_CONNECT_TOPIC: ${{ github.event.action }}
+          REPO_CONNECT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          payload = json.loads(os.environ["REPO_CONNECT_PAYLOAD"])
+          assert os.environ["REPO_CONNECT_TOPIC"] == "repo-connect.test"
+          assert payload["topic"] == "repo-connect.test"
+          assert isinstance(payload["id"], str) and payload["id"]
+          assert isinstance(payload["data"], dict)
+          print("verified repo-connect envelope", payload["id"], "from", payload.get("source"))
+
+          summary = os.environ["GITHUB_STEP_SUMMARY"]
+          with open(summary, "a", encoding="utf-8") as handle:
+              handle.write("### repo-connect test received\n\n")
+              handle.write(f"- topic: `{payload['topic']}`\n")
+              handle.write(f"- id: `{payload['id']}`\n")
+              handle.write(f"- source: `{payload.get('source')}`\n")
+              handle.write("\n```json\n")
+              handle.write(json.dumps(payload, indent=2))
+              handle.write("\n```\n")
+          PY
