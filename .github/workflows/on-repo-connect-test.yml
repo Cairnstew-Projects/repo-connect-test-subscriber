@@ -1,5 +1,5 @@
 # Minimal repo-connect test receiver for topic repo-connect.test.
-# Generated with `repo-connect render repo-connect.test`; edit freely.
+# Uses the reusable receiver action to validate and expose the envelope.
 name: "repo-connect test receiver"
 run-name: "repo-connect.test ${{ github.event.client_payload.id }}"
 on:
@@ -12,36 +12,37 @@ jobs:
   handle:
     runs-on: "ubuntu-latest"
     steps:
-      - name: Log repo-connect event
-        env:
-          REPO_CONNECT_TOPIC: ${{ github.event.action }}
-          REPO_CONNECT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
-        run: |
-          echo "repo-connect topic: $REPO_CONNECT_TOPIC"
-          printf '%s\n' "$REPO_CONNECT_PAYLOAD"
+      - name: Validate repo-connect envelope with receiver action
+        id: event
+        uses: Cairnstew-Projects/repo-connect/receiver@main
+
       - name: Verify envelope and publish step summary
         env:
-          REPO_CONNECT_TOPIC: ${{ github.event.action }}
-          REPO_CONNECT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+          REPO_CONNECT_TOPIC: ${{ steps.event.outputs.topic }}
+          REPO_CONNECT_EVENT_ID: ${{ steps.event.outputs.event_id }}
+          REPO_CONNECT_SOURCE: ${{ steps.event.outputs.source }}
+          REPO_CONNECT_DATA: ${{ steps.event.outputs.data }}
         run: |
           python3 - <<'PY'
           import json
           import os
 
-          payload = json.loads(os.environ["REPO_CONNECT_PAYLOAD"])
-          assert os.environ["REPO_CONNECT_TOPIC"] == "repo-connect.test"
-          assert payload["topic"] == "repo-connect.test"
-          assert isinstance(payload["id"], str) and payload["id"]
-          assert isinstance(payload["data"], dict)
-          print("verified repo-connect envelope", payload["id"], "from", payload.get("source"))
+          topic = os.environ["REPO_CONNECT_TOPIC"]
+          event_id = os.environ["REPO_CONNECT_EVENT_ID"]
+          source = os.environ["REPO_CONNECT_SOURCE"]
+          data = json.loads(os.environ["REPO_CONNECT_DATA"])
+          assert topic == "repo-connect.test"
+          assert event_id
+          assert isinstance(data, dict)
+          print("verified repo-connect envelope", event_id, "from", source)
 
           summary = os.environ["GITHUB_STEP_SUMMARY"]
           with open(summary, "a", encoding="utf-8") as handle:
               handle.write("### repo-connect test received\n\n")
-              handle.write(f"- topic: `{payload['topic']}`\n")
-              handle.write(f"- id: `{payload['id']}`\n")
-              handle.write(f"- source: `{payload.get('source')}`\n")
+              handle.write(f"- topic: `{topic}`\n")
+              handle.write(f"- id: `{event_id}`\n")
+              handle.write(f"- source: `{source}`\n")
               handle.write("\n```json\n")
-              handle.write(json.dumps(payload, indent=2))
+              handle.write(json.dumps(data, indent=2))
               handle.write("\n```\n")
           PY
